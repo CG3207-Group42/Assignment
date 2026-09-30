@@ -35,7 +35,7 @@ module PC_Logic( // This is a combinational module, unlike ARM. See the note bel
 	input [1:0] PCS,	// 00 for non-control, 01 for conditional branch, 10 for jal, 11 for jalr
 	input [2:0] Funct3,	// condition specified in the instruction (eq / ne / lt / ge / ltu / geu)
 	input [2:0] ALUFlags, 	// {eq, lt, ltu}
-	output reg PCSrc	// will need to be expanded to 2 bits to support jalr
+	output reg [1:0]PCSrc	// will need to be expanded to 2 bits to support jalr
     );
     
     /* 
@@ -43,9 +43,19 @@ module PC_Logic( // This is a combinational module, unlike ARM. See the note bel
     	In RISC-V, the flags are produced and consumed in the same branch instruction. 
     	The effect of CMP R1, R2 and BEQ LABEL in ARM is beq x1, x2, LABEL in RISC-V.
     */
-    
-    
-	// todo: conditional logic goes here
+
+	wire [2:0]alu_flags_updated = {ALUFlags[2] ^ Funct3[0], ALUFlags[1] ^ Funct3[0], ALUFlags[0] ^ Funct3[0]};
+	reg branch = 0;
+	always @(*) begin
+		case(Funct3[2:1]) begin
+			2'b00: alu_flags_updated[2];
+			2'b10: alu_flags_updated[1];
+			2'b11: alu_flags_updated[0];
+			default: branch = 0;
+		end
+	end
+	PCSrc[1] = PCS[0] && PCS[1];
+	PCSrc[0] = (PCS[1] && ~ PCS[0]) || (~PCS[0] && PCS[1] && branch);
 	
 	
 endmodule

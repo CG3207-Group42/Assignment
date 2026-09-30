@@ -40,22 +40,19 @@ module ALU(
 );
     
 	// Shifter signals
-	wire [1:0] Sh ;
-	wire [4:0] Shamt5 ;
-	wire [31:0] ShIn ;
+	wire [1:0] Sh = {ALUControl[3], ALUControl[0]};
+	wire [4:0] Shamt5 = Src_B[4:0];
+	wire [31:0] ShIn = Src_A;
 	wire [31:0] ShOut ;
-	
-	// Other signals
 	wire [32:0] S_wider ;
 	reg [32:0] Src_A_comp ;
 	reg [32:0] Src_B_comp ;
 	reg [32:0] C_0 ;
 	wire N, Z, C, V; 	// optional intermediate values to derive eq, lt, ltu
-				// Hint: We need to care about V only for subtraction
-	
 	assign S_wider = Src_A_comp + Src_B_comp + C_0 ;
-    
-	always@(Src_A, Src_B, ALUControl, S_wider, ShOut) begin
+    wire lt = V ^ N;
+	wire ltu = ~C;
+	always@(Src_A, Src_B, ALUControl, S_wider, ShOut, lt, ltu) begin
         // default values; help avoid latches
 		C_0 = 0 ; 
 		Src_A_comp = {1'b0, Src_A} ;
@@ -63,29 +60,35 @@ module ALU(
     
 		case(ALUControl)
 			4'b0000: ALUResult = S_wider[31:0] ;	//add          
-	            	4'b0001: begin				//sub
+	        4'b0001: begin				//sub
 				C_0[0] = 1 ;  
 				Src_B_comp = {1'b0, ~ Src_B} ;
 				ALUResult = S_wider[31:0] ;
 			end
-	            	4'b1110: ALUResult = Src_A & Src_B ;	// and
-	            	4'b1100: ALUResult = Src_A | Src_B ; 	// or
-	            
-			// include cases for shifts		// shifts
+	        4'b1110: ALUResult = Src_A & Src_B ;	// and
+	        4'b1100: ALUResult = Src_A | Src_B ; 	// or
+	    	4'b1101: ALUResult = Src_A ^ Src_B; // xor
+			4'b0100: begin                       // slt
+				C_0[0]     = 1;
+				Src_B_comp = {1'b0, ~Src_B};
+				ALUResult  = {31'b0, lt};  
+			end 
+			4'b0110: begin                       // sltu
+				C_0[0]     = 1;
+				Src_B_comp = {1'b0, ~Src_B};
+				ALUResult  = {31'b0, ltu};       
+			end
+			4'b0010,                                 // sll
+			4'b1010,                                 // srl
+			4'b1011: ALUResult = ShOut;              // sra
 			default: ALUResult = 32'bx;
 	        endcase
 	    end
-      
 	assign Z = (ALUResult == 0) ? 1 : 0 ;
-    
-	assign ALUFlags = {Z, 1'b0, 1'b0} ; 	//{eq, lt, ltu} - all except eq are placeholders. 
-    						// todo: Will need to be modified in lab 3 to support blt, bltu, bge, bgeu.
-    
-    
-	// todo: make shifter connections here
-	// Sh signals can be derived directly from the appropriate ALUControl bits
-    
-    
+    assign N = S_wider[31];
+	assign ALUFlags = {Z, lt, ltu} ; 	//{eq, lt, ltu} - all except eq are placeholders. 
+    assign V = (Src_A[31] ^ Src_B[31]) && (Src_A[31] ^ S_wider[31]);
+    assign C = S_wider[32];
 	// Instantiate Shifter        
 	Shifter Shifter1(
                 Sh,
