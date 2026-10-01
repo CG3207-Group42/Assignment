@@ -85,6 +85,7 @@
 	assign ALUSrcB = srcB;
 	
 	always @ (*) begin
+	    // set default values
 	    ImmSrc <= 3'bXXX;
 	    ALUControl <= 4'b0;
 	    jump <= 2'b0;
