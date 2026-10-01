@@ -36,10 +36,10 @@
     input [2:0] Funct3 ,
     input [6:0] Funct7 ,
     output [1:0] PCS,		// 00 for non-control, 01 for conditional branch, 10 for jal, 11 for jalr
-    output RegWrite,		// Asserted only by instructions which write to register file (load, auipc, lui, DPImm, DPReg);
+    output RegWrite,		// Asserted by instructions which write to the register file, including jal and jalr
     output MemWrite,		// Asserted only by store (sw)
     output MemtoReg,		// Asserted only by load (lw)
-    output [1:0] ALUSrcA, 	// Needed for lui, auipic. Refer to the microarchitecture for its use. Uncomment wire and port map in RV.v as well
+    output [1:0] ALUSrcA, 	// Selects rs1, zero (lui), or PC (auipc and jumps)
     output [1:0] ALUSrcB,		// Asserted by all instructions which use an immediate (load, store, lui, auipc, DPImm). Needs to be expanded to a 2-bit signal to support link functionality for jal, jalr. Change wire width in RV.v as well
     output reg [2:0] ImmSrc, 	// 000 for U, 010 for UJ, 011 for I, 110 for S, 111 for SB.
     output reg [3:0] ALUControl	// 0000 for add, 0001 for sub, 1110 for and, 1100 for or, 0010 for sll, 1010 for srl, 1011 for sra, 0001 for branch, 0000 for all others.
@@ -50,8 +50,6 @@
 // A 2-1 multiplexing can be done easily using an assign with a ternary operator
 // For multiplexing with number of inputs > 2, a case construct within an always block is a natural fit. DO NOT to use nested ternary assignment operator as it hampers the readability of your code.
     
-    	// todo: Implement Decoder here
-	
 	// params for opcode
 	localparam DP = 7'b0110011;
 	localparam DPIMM = 7'b0010011;
@@ -74,7 +72,7 @@
 	reg store = 1'b0; // controls MemWrite
 	reg load = 1'b0; // controls MemToReg
 	reg [1:0] jump = 2'b0; // controls PCS
-	reg [1:0] srcA = 2'bX0; // controls ALUSrcA
+	reg [1:0] srcA = 2'b00; // controls ALUSrcA
 	reg [1:0] srcB = 2'b11; // controls ALUSrcB
 	
 	assign RegWrite = writeToReg;
@@ -89,43 +87,48 @@
 	    ImmSrc <= 3'bXXX;
 	    ALUControl <= 4'b0;
 	    jump <= 2'b0;
-	    srcA <= 2'bX0;
+	    srcA <= 2'b00;
 	    srcB <= 2'b11;
-	    writeToReg <= 1'b1;
+	    writeToReg <= 1'b0;
 	    store <= 1'b0;
 	    load <= 1'b0;
 	    
 	    case (Opcode)
 	       DP: begin
+                   writeToReg <= 1'b1;
                    ALUControl[3:1] <= Funct3; // 3 MSB of Funct3 = ALUC for DP
                    ALUControl[0] <= Funct7[5]; // LSB is Funct7[5] for DP
-                   srcB <= 2'bX0;
+	                   srcB <= 2'b00;
 	           end
 	           
 	       DPIMM: begin
+	               writeToReg <= 1'b1;
 	               ALUControl[3:1] <= Funct3;
 	               ALUControl[0] <= (Funct3 == 3'b101) ? Funct7[5] : 0;
 	               ImmSrc <= I;
 	           end
 	       
 	       LUI: begin
+	               writeToReg <= 1'b1;
 	               srcA <= 2'b01;
 	               ImmSrc <= U;
 	           end
 	           
 	       AUIPC: begin
+	               writeToReg <= 1'b1;
 	               srcA <= 2'b11;
 	               ImmSrc <= U;
 	           end
 	           
 	       LOAD: begin
+	               writeToReg <= 1'b1;
 	               load <= 1'b1;
 	               ImmSrc <= I;
 	           end
 	           
 	       STORE: begin
 	               writeToReg <= 1'b0;
-	               load <= 1'bX;
+	               load <= 1'b0;
 	               store <= 1'b1;
 	               ImmSrc <= S;
 	           end
@@ -133,13 +136,14 @@
 	       BRANCH: begin
 	               jump <= 2'b01;
 	               writeToReg <= 1'b0;
-	               load <= 1'bX;
-	               srcB <= 2'bX0;
+	               load <= 1'b0;
+	               srcB <= 2'b00;
 	               ImmSrc <= B;
 	               ALUControl <= 4'b0001;
 	           end
 	           
 	       JAL: begin
+	               writeToReg <= 1'b1;
 	               jump <= 2'b10;
 	               srcA <= 2'b11;
 	               srcB <= 2'b01;
@@ -147,6 +151,7 @@
 	           end
 	           
 	       JALR: begin
+	               writeToReg <= 1'b1;
 	               jump <= 2'b11;
 	               srcA <= 2'b11;
 	               srcB <= 2'b01;
