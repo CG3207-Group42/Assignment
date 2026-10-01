@@ -48,10 +48,10 @@ module ALU(
 	reg [32:0] Src_A_comp ;
 	reg [32:0] Src_B_comp ;
 	reg [32:0] C_0 ;
-	wire N, Z, C, V; 	// optional intermediate values to derive eq, lt, ltu
+	wire Z;
 	assign S_wider = Src_A_comp + Src_B_comp + C_0 ;
-    wire lt = V ^ N;
-	wire ltu = ~C;
+	    wire lt = $signed(Src_A) < $signed(Src_B);
+	wire ltu = Src_A < Src_B;
 	always@(Src_A, Src_B, ALUControl, S_wider, ShOut, lt, ltu) begin
         // default values; help avoid latches
 		C_0 = 0 ; 
@@ -67,7 +67,7 @@ module ALU(
 			end
 	        4'b1110: ALUResult = Src_A & Src_B ;	// and
 	        4'b1100: ALUResult = Src_A | Src_B ; 	// or
-	    	4'b1101: ALUResult = Src_A ^ Src_B; // xor
+			4'b1000: ALUResult = Src_A ^ Src_B; // xor
 			4'b0100: begin                       // slt
 				C_0[0]     = 1;
 				Src_B_comp = {1'b0, ~Src_B};
@@ -84,11 +84,8 @@ module ALU(
 			default: ALUResult = 32'bx;
 	        endcase
 	    end
-	assign Z = (ALUResult == 0) ? 1 : 0 ;
-    assign N = S_wider[31];
-	assign ALUFlags = {Z, lt, ltu} ; 	//{eq, lt, ltu} - all except eq are placeholders. 
-    assign V = (Src_A[31] ^ Src_B[31]) && (Src_A[31] ^ S_wider[31]);
-    assign C = S_wider[32];
+	assign Z = (Src_A == Src_B) ? 1 : 0 ;
+	assign ALUFlags = {Z, lt, ltu} ; 	// {eq, lt, ltu}
 	// Instantiate Shifter        
 	Shifter Shifter1(
                 Sh,
