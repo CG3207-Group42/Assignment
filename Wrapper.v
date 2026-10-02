@@ -153,7 +153,7 @@ initial begin
 // If you click Generate Bitstream after updating the .mem file, Vivado does not rerun synthesis using the new file, as it does not know that the file was modified externally. 
 	// Rerun the synthesis and then bitstream generation though Vivado says it is up to date. 
 	
-$readmemh("AA_IROM.mem", IROM);
+$readmemh("AA_IROM_test.mem", IROM);
 $readmemh("AA_DMEM.mem", DMEM);
 // AA_DMEM.mem will generate a warning of having more than necessary data as the assembler dumps the entire data segment including DMEM and MMIO,
 	// This is ok as only the first part of it will be used to initialize DMEM.
