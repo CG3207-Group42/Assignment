@@ -138,8 +138,18 @@ module MCycle
             else begin // Supposed to be Divide. The dummy code below takes 1 cycle to execute, just returns the operands. Change this to signed [ if(~MCycleOp[0]) ] and unsigned [ if(MCycleOp[0]) ] division.
                 // TODO (students): replace the one-cycle division placeholder.
                 // It currently returns Operand1 in Result2 and Operand2 in Result1.
-                n_temp_sum[2*width-1 : width] = Operand1 ;
-                n_temp_sum[width-1 : 0] = Operand2 ;
+                if (Operand2 == 0) begin // Division-by-zero
+                    n_temp_sum[width-1 : 0] = {width{1'b1}} ;
+                    n_temp_sum[2*width-1 : width] = Operand1 ;
+                end
+                else if (~MCycleOp[0]) begin //Signed
+                    n_temp_sum[width-1 : 0] = $signed(Operand1) / $signed(Operand2) ;
+                    n_temp_sum[2*width-1 : width] = $signed(Operand1) % $signed(Operand2) ;
+                end
+                else begin //Unsigned
+                    n_temp_sum[width-1 : 0] = Operand1 / Operand2 ;
+                    n_temp_sum[2*width-1 : width] = Operand1 % Operand2 ;
+                end
                 n_done = 1'b1 ;
             end
 
