@@ -116,8 +116,19 @@ module RV #(
     wire [31:0] PC_Offset ;
     wire [31:0] Result ;
     
+    // M extension signals
+    wire IsMCycle;
+    wire [1:0] MCycleOp;
+    wire MCycleRemHigh;
+    wire [31:0] MCycleResult1;
+    wire [31:0] MCycleResult2;
+    wire MCycleBusy;
+    wire MCycleStart;
+    reg MCycleIssued;
+    wire [31:0] MCycleResult;
+    
     assign MemRead = MemtoReg; // This is needed for the proper functionality of some devices such as UART CONSOLE
-    assign WE_PC = 1 ;  // Will need to control it for multi-cycle operations (Multiplication, Division) and/or Pipelining with hazard hardware.
+    assign WE_PC = !MCycleBusy;  // Will need to control it for multi-cycle operations (Multiplication, Division) and/or Pipelining with hazard hardware.
 
     assign ReadData = ReadData_in;       // Change datapath as appropriate if supporting lb/lbu/lh/lhu
     assign WriteData_out = WriteData;    // Change datapath as appropriate if supporting sb/sh
@@ -133,9 +144,14 @@ module RV #(
     assign rd = Instr[11:7];
     assign InstrImm = Instr[31:7];
 
-    assign WE = RegWrite;
+    assign WE = RegWrite && (!IsMCycle || (MCycleIssued && !MCycleBusy));
     assign WriteData = RD2;
-    assign Result = MemtoReg ? ReadData : ALUResult;
+    
+    assign MCycleResult = 
+            MCycleRemHigh ? MCycleResult2 : MCycleResult1;
+    assign Result = 
+            IsMCycle ? MCycleResult :
+            (MemtoReg ? ReadData : ALUResult);
     assign WD = Result;
     assign PC_Offset = PC + ExtImm;
 
@@ -191,7 +207,10 @@ module RV #(
                     ALUSrcA,
                     ALUSrcB,
                     ImmSrc,
-                    ALUControl
+                    ALUControl,
+                    IsMCycle,
+                    MCycleOp,
+                    MCycleRemHigh
                 );
                 
     // Instantiate PC_Logic
@@ -218,5 +237,34 @@ module RV #(
                     WE_PC,    
                     PC_IN,
                     PC  
-                );                         
+                );               
+    
+    // Instantiate MCycle
+    MCycle #(.width(32)) MCycle1 (
+                    CLK,
+                    RESET,
+                    MCycleStart,
+                    MCycleOp,
+                    RD1,
+                    RD2,
+                    MCycleResult1,
+                    MCycleResult2,
+                    MCycleBusy
+                );          
+              
+    // handle MCycle  
+    assign MCycleStart = IsMCycle && !MCycleIssued;
+
+    always @(posedge CLK) begin
+        if (RESET) begin
+            MCycleIssued <= 1'b0;
+        end
+        else if (MCycleStart) begin
+            MCycleIssued <= 1'b1;
+        end
+        else if (IsMCycle && !MCycleBusy) begin
+            // The operation has completed and the PC can advance
+            MCycleIssued <= 1'b0;
+        end
+    end
 endmodule
