@@ -58,10 +58,10 @@ module MCycle
    
     reg done ;
     reg [7:0] count = 0 ; // assuming no computation takes more than 256 cycles.
-    reg [2*width-1:0] temp_sum = 0 ;
-    reg [2*width-1:0] shifted_op1 = 0 ;
-    reg [2*width-1:0] shifted_op2 = 0 ;     
-    reg [1:0] operation ;
+    reg [width - 1: 0] temp_sum = 0 ;
+    reg [width - 1:0] shifted_op1 = 0 ;
+    reg [width -  1:0] shifted_op2 = 0 ;     
+    reg [1:0] operation;
     reg quotient_neg, remainder_neg ;
    
     always@( state, done, Start, RESET ) begin : IDLE_PROCESS  
@@ -124,11 +124,8 @@ module MCycle
                 
             shifted_op2 = {1'b0, shifted_op2[2*width-1 : 1]} ;
             shifted_op1 = {shifted_op1[2*width-2 : 0], 1'b0} ;    
-                
-            if( (operation[0] & count == width-1) | (~operation[0] & count == 2*width-1) ) // last cycle?
-                done <= 1'b1 ;   
-               
             count = count + 1;    
+            is_done <= !(shifted_op1) || !(shifted_op1);
         end    
         else if( n_state == COMPUTING ) begin // Restoring division: one quotient bit per clock.
             // temp_sum holds {remainder, quotient}; initially {0, dividend}.
