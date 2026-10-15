@@ -63,10 +63,9 @@ module test_MCycle;
             #1 ;
             Start = 1'b0 ;
 
-            // The accepting edge performs iteration one. Division and
-            // unsigned multiplication take width clocks; signed multiplication
-            // takes 2*width clocks. Bound the wait to detect a stalled unit.
-            expected_cycles = (op == 2'b00) ? 8 : 4 ;
+            // The accepting edge performs iteration one. Every operation
+            // takes width clocks. Bound the wait to detect a stalled unit.
+            expected_cycles = 4 ;
             cycles = 1 ;
             while ((Busy === 1'b1) && (cycles <= expected_cycles)) begin
                 @(posedge CLK) ;
@@ -104,6 +103,12 @@ module test_MCycle;
         repeat (2) @(posedge CLK) ;
         @(negedge CLK) ; // Avoid racing the DUT's sequential reset logic.
         RESET = 1'b0 ;
+
+        // Low product only; Result2 is zero for both multiplication modes.
+        run_test(2'b00, 4'd7, 4'd3, 4'd5, 4'd0, "signed 7 * 3 low bits") ;
+        run_test(2'b00, -4'sd7, 4'd3, 4'hb, 4'd0, "signed -7 * 3 low bits") ;
+        run_test(2'b00, -4'sd8, -4'sd1, 4'h8, 4'd0, "signed minimum * -1 low bits") ;
+        run_test(2'b01, 4'hf, 4'hf, 4'd1, 4'd0, "unsigned 15 * 15 low bits") ;
 
         // Signed division: positive, negative, exact, and non-exact cases.
         run_test(2'b10, 4'd7,  4'd2,  4'd3,  4'd1, "signed 7 / 2") ;

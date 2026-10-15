@@ -43,7 +43,7 @@ module MCycle
         input [width-1:0] Operand1, // Multiplicand / Dividend
         input [width-1:0] Operand2, // Multiplier / Divisor
         output reg [width-1:0] Result1, // LSW of Product / Quotient
-        output reg [width-1:0] Result2, // MSW of Product / Remainder
+        output reg [width-1:0] Result2, // Remainder for division; zero for multiplication
         output reg Busy // Set immediately when Start is set. Cleared when the Results become ready. This bit can be used to stall the processor while multi-cycle operations are on.
     );
     
@@ -58,9 +58,11 @@ module MCycle
    
     reg done ;
     reg [7:0] count = 0 ; // assuming no computation takes more than 256 cycles.
-    reg [2*width-1:0] temp_sum = 0 ;
-    reg [2*width-1:0] shifted_op1 = 0 ;
-    reg [2*width-1:0] shifted_op2 = 0 ;     
+    reg [width-1:0] temp_sum = 0 ;
+    reg [width-1:0] quotient = 0 ;
+    reg [width-1:0] remainder = 0 ;
+    reg [width-1:0] shifted_op1 = 0 ;
+    reg [width-1:0] shifted_op2 = 0 ;
     reg [1:0] operation ;
     reg quotient_neg, remainder_neg ;
    
@@ -99,56 +101,58 @@ module MCycle
         if( RESET | (n_state == COMPUTING & state == IDLE) ) begin // 2nd condition is true during the very 1st clock cycle of the operation
             count = 0 ;
             temp_sum = 0 ;
+            quotient = 0 ;
+            remainder = 0 ;
             operation = MCycleOp ;
-            shifted_op1 = { {width{~MCycleOp[0] & Operand1[width-1]}}, Operand1 } ; // sign extend the operands  
-            shifted_op2 = { {width{~MCycleOp[0] & Operand2[width-1]}}, Operand2 } ; 
+            shifted_op1 = Operand1 ;
+            shifted_op2 = Operand2 ;
             // Divide magnitudes, then restore signs on the last iteration.
             // A zero divisor must keep the all-ones quotient unchanged.
             quotient_neg = ~MCycleOp[0] & (Operand1[width-1] ^ Operand2[width-1]) & (Operand2 != 0) ;
             remainder_neg = ~MCycleOp[0] & Operand1[width-1] ;
             if( ~RESET & MCycleOp[1] ) begin
-                temp_sum[width-1:0] = remainder_neg ? -Operand1 : Operand1 ;
-                shifted_op2 = { {width{1'b0}}, Operand2 } ;
+                quotient = remainder_neg ? -Operand1 : Operand1 ;
                 if( ~MCycleOp[0] & Operand2[width-1] )
-                    shifted_op2[width-1:0] = -Operand2 ;
+                    shifted_op2 = -Operand2 ;
             end
         end
         done <= 1'b0 ;   
         
         // Stop iterating when done so the processor can read stable results.
         if( n_state == COMPUTING & ~operation[1] ) begin // Multiply
-            // if( ~MCycleOp[0] ), takes 2*'width' cycles to execute, returns signed(Operand1)*signed(Operand2)
-            // if( MCycleOp[0] ), takes 'width' cycles to execute, returns unsigned(Operand1)*unsigned(Operand2)        
+            // The low product is identical for signed and unsigned operands.
+            // Discard higher bits and finish both modes in 'width' clocks.
             if( shifted_op2[0] ) // add only if b0 = 1
                 temp_sum = temp_sum + shifted_op1 ; // partial product for multiplication
                 
-            shifted_op2 = {1'b0, shifted_op2[2*width-1 : 1]} ;
-            shifted_op1 = {shifted_op1[2*width-2 : 0], 1'b0} ;    
+            shifted_op2 = shifted_op2 >> 1 ;
+            shifted_op1 = shifted_op1 << 1 ;
                 
-            if( (operation[0] & count == width-1) | (~operation[0] & count == 2*width-1) ) // last cycle?
+            if( count == width-1 ) // last cycle?
                 done <= 1'b1 ;   
                
             count = count + 1;    
         end    
         else if( n_state == COMPUTING ) begin // Restoring division: one quotient bit per clock.
-            // temp_sum holds {remainder, quotient}; initially {0, dividend}.
-            temp_sum = temp_sum << 1 ;
-            if( temp_sum[2*width-1:width] >= shifted_op2[width-1:0] ) begin
-                temp_sum[2*width-1:width] = temp_sum[2*width-1:width] - shifted_op2[width-1:0] ;
-                temp_sum[0] = 1'b1 ;
+            // Shift the next dividend bit into the partial remainder.
+            remainder = (remainder << 1) | quotient[width-1] ;
+            quotient = quotient << 1 ;
+            if( remainder >= shifted_op2 ) begin
+                remainder = remainder - shifted_op2 ;
+                quotient[0] = 1'b1 ;
             end
             if( count == width-1 ) begin
                 if( quotient_neg )
-                    temp_sum[width-1:0] = -temp_sum[width-1:0] ;
+                    quotient = -quotient ;
                 if( remainder_neg )
-                    temp_sum[2*width-1:width] = -temp_sum[2*width-1:width] ;
+                    remainder = -remainder ;
                 done <= 1'b1 ;
             end
             count = count + 1 ;
         end
         
-        Result2 <= temp_sum[2*width-1 : width] ;
-        Result1 <= temp_sum[width-1 : 0] ;
+        Result2 <= operation[1] ? remainder : {width{1'b0}} ;
+        Result1 <= operation[1] ? quotient : temp_sum ;
              
     end
    
