@@ -42,229 +42,285 @@ module RV #(
 )(
     input CLK,
     input RESET,
-    //input Interrupt,      // for optional future use.
-    input [31:0] Instr,
-    input [31:0] ReadData_in,       // Name mangled to support lb/lbu/lh/lhu
-    output MemRead,
-    output [3:0] MemWrite_out,		// Column-wise write enable to support sb/sw. Each column is a byte.
-    output [31:0] PC,
-    output [31:0] ALUResult,
-    output [31:0] WriteData_out		// Name mangled to support sb/sw
+    input [31:0] Instr,            // F: instruction at PC
+    input [31:0] ReadData_in,      // M: word containing the addressed byte
+    output MemRead,               // M: memory read enable
+    output [3:0] MemWrite_out,     // M: one write enable per byte lane
+    output [31:0] PC,              // F: instruction address
+    output [31:0] ALUResult,       // M: data address
+    output [31:0] WriteData_out    // M: store data aligned to the byte lanes
 );
-    
-    // Please read Lab 4 Enhancement: Implementing additional instructions on how to support lb/lbu/lh/lhu/sb/sh
-        
-    //RV Signals
-    wire [2:0] SizeSel;     //to support lb/lbu/lh/lhu/sb/sh
-    wire [31:0] ReadData;
-    wire [31:0] WriteData;
-    wire MemWrite;
+    // Memory interface: combinational reads and rising-edge byte-enabled writes.
+    // F: fetch. Keep the external interface compatible with Wrapper.
+    wire [31:0] InstrF, PCF, PCPlus4F;
+    reg [31:0] PC_IN_F;
+    wire WE_PC_F, StallF;
 
-    // The signals that are commented out (except CLK) will need to be uncommented and attached a stage suffix for pipelining,
-    //  except if the connection is within the same stage.
+    // D: decode and register reads.
+    reg [31:0] InstrD, PCD;
+    wire [6:0] OpcodeD, Funct7D;
+    wire [2:0] Funct3D, ImmSrcD;
+    wire [24:0] InstrImmD;
+    wire [4:0] rs1D, rs2D, rdD;
+    wire [31:0] RD1D, RD2D, ExtImmD, RD1BypassD, RD2BypassD;
+    wire [1:0] PCSD, ALUSrcAD, ALUSrcBD, MCycleOpD;
+    wire [3:0] ALUControlD;
+    wire RegWriteD, MemWriteD, MemtoRegD, IsMCycleD, MCycleRemHighD;
+    wire UsesRs1D, UsesRs2D, LoadStallD, StallD, FlushD;
 
-    // RegFile signals
-    //wire CLK ;
-    wire WE ;
-    wire [4:0] rs1 ;
-    wire [4:0] rs2 ;
-    wire [4:0] rd ;
-    wire [31:0] WD ;
-    wire [31:0] R15 ;
-    wire [31:0] RD1 ;
-    wire [31:0] RD2 ;
-    
-    // Extend Module signals
-    wire [2:0] ImmSrc ;
-    wire [24:0] InstrImm ;
-    wire [31:0] ExtImm ;
-    
-    // Decoder signals
-    wire [6:0] Opcode ;
-    wire [2:0] Funct3 ;
-    wire [6:0] Funct7 ;
-    wire [1:0] PCS ;
-    wire RegWrite ;
-    //wire MemWrite ;
-    wire MemtoReg ;
-    wire [1:0] ALUSrcA ;
-    wire [1:0] ALUSrcB ;
-    //wire [2:0] ImmSrc ;
-    wire [3:0] ALUControl ;
+    // E: execute, branch resolution and multicycle operations.
+    reg [31:0] PCE, RD1E, RD2E, ExtImmE;
+    reg [4:0] rs1E, rs2E, rdE;
+    reg [2:0] Funct3E;
+    reg [1:0] PCSE, ALUSrcAE, ALUSrcBE, MCycleOpE;
+    reg [3:0] ALUControlE;
+    reg RegWriteE, MemWriteE, MemtoRegE, IsMCycleE, MCycleRemHighE;
+    reg [31:0] Forward1E, Forward2E, Src_A_E, Src_B_E;
+    wire [31:0] ALUResultE, WriteDataE, ResultE, PC_OffsetE;
+    wire [2:0] ALUFlagsE;
+    wire [1:0] PCSrcE;
+    wire RedirectE, StallE, FlushE;
+    wire [31:0] MCycleResult1E, MCycleResult2E, MCycleResultE;
+    wire MCycleBusyE, MCycleStartE;
+    reg MCycleIssuedE;
 
-    // PC_Logic signals
-    //wire [1:0] PCS
-    //wire [2:0] Funct3;
-    //wire [2:0] ALUFlags;
-    wire [1:0] PCSrc;
-      
-    // ALU signals
-    reg [31:0] Src_A ;
-    reg [31:0] Src_B ;
-    //wire [3:0] ALUControl ;
-    //wire [31:0] ALUResult ;
-    wire [2:0] ALUFlags ;
-    
-    // ProgramCounter signals
-    //wire CLK ;
-    //wire RESET ;
-    wire WE_PC ;    
-    reg [31:0] PC_IN ;
-    //wire [31:0] PC ; 
-        
-    // Other internal signals here
-    wire [31:0] PC_Offset ;
-    wire [31:0] Result ;
-    
-    // M extension signals
-    wire IsMCycle;
-    wire [1:0] MCycleOp;
-    wire MCycleRemHigh;
-    wire [31:0] MCycleResult1;
-    wire [31:0] MCycleResult2;
-    wire MCycleBusy;
-    wire MCycleStart;
-    reg MCycleIssued;
-    wire [31:0] MCycleResult;
-    
-    assign MemRead = MemtoReg; // This is needed for the proper functionality of some devices such as UART CONSOLE
-    assign WE_PC = !MCycleBusy;  // Will need to control it for multi-cycle operations (Multiplication, Division) and/or Pipelining with hazard hardware.
+    // M: memory access and byte/halfword selection.
+    reg [31:0] ALUResultM, WriteDataM;
+    reg [4:0] rdM;
+    reg [2:0] SizeSelM;
+    reg RegWriteM, MemWriteM, MemtoRegM;
+    wire [31:0] ReadData_inM, ReadDataShiftedM, WriteData_outM;
+    reg [31:0] ReadDataM;
+    reg [3:0] WriteMaskM;
+    wire [3:0] MemWrite_outM;
+    wire MemReadM;
 
-    assign ReadData = ReadData_in;       // Change datapath as appropriate if supporting lb/lbu/lh/lhu
-    assign WriteData_out = WriteData;    // Change datapath as appropriate if supporting sb/sh
-    assign MemWrite_out = {4{MemWrite}}; // Change datapath as appropriate if supporting sb/sh
-    assign SizeSel = 3'b010;             // Change this to be generated by the Decoder (control) as appropriate if 
-                                         // supporting lb/sb/lbu/lh/sh/lhu/lw/sw. Hint: funct3
+    // W: register writeback.
+    reg [31:0] ALUResultW, ReadDataW;
+    reg [4:0] rdW;
+    reg RegWriteW, MemtoRegW;
+    wire [31:0] ResultW;
+    wire WE_W;
 
-    assign Opcode = Instr[6:0];
-    assign Funct3 = Instr[14:12];
-    assign Funct7 = Instr[31:25];
-    assign rs1 = Instr[19:15];
-    assign rs2 = Instr[24:20];
-    assign rd = Instr[11:7];
-    assign InstrImm = Instr[31:7];
+    assign InstrF = Instr;
+    assign PC = PCF;
+    assign PCPlus4F = PCF + 32'd4;
+    assign WE_PC_F = !StallF || RedirectE;
 
-    assign WE = RegWrite && (!IsMCycle || (MCycleIssued && !MCycleBusy));
-    assign WriteData = RD2;
-    
-    assign MCycleResult = 
-            MCycleRemHigh ? MCycleResult2 : MCycleResult1;
-    assign Result = 
-            IsMCycle ? MCycleResult :
-            (MemtoReg ? ReadData : ALUResult);
-    assign WD = Result;
-    assign PC_Offset = PC + ExtImm;
+    assign OpcodeD = InstrD[6:0];
+    assign Funct3D = InstrD[14:12];
+    assign Funct7D = InstrD[31:25];
+    assign rs1D = InstrD[19:15];
+    assign rs2D = InstrD[24:20];
+    assign rdD = InstrD[11:7];
+    assign InstrImmD = InstrD[31:7];
 
+    // Bypass W to D when a read and a write share the same clock edge.
+    assign RD1BypassD = (RegWriteW && rdW != 0 && rdW == rs1D) ? ResultW : RD1D;
+    assign RD2BypassD = (RegWriteW && rdW != 0 && rdW == rs2D) ? ResultW : RD2D;
+    assign UsesRs1D = (OpcodeD == 7'b0110011) || (OpcodeD == 7'b0010011) ||
+                      (OpcodeD == 7'b0000011) || (OpcodeD == 7'b0100011) ||
+                      (OpcodeD == 7'b1100011) || (OpcodeD == 7'b1100111);
+    assign UsesRs2D = (OpcodeD == 7'b0110011) || (OpcodeD == 7'b0100011) ||
+                      (OpcodeD == 7'b1100011);
+    assign LoadStallD = MemtoRegE && rdE != 0 &&
+                       ((UsesRs1D && rs1D == rdE) || (UsesRs2D && rs2D == rdE));
+    assign StallE = IsMCycleE && (!MCycleIssuedE || MCycleBusyE);
+    assign StallD = LoadStallD || StallE;
+    assign StallF = StallD;
+    assign RedirectE = (PCSrcE != 2'b00) && !StallE;
+    assign FlushD = RedirectE;
+    assign FlushE = LoadStallD || RedirectE;
+
+    // Forward the newest available result before selecting ALU operands.
+    // Forward2E is also the store data and the second MCycle operand.
     always @(*) begin
-        case (ALUSrcA)
-            2'b01: Src_A = 32'b0;
-            2'b11: Src_A = PC;
-            default: Src_A = RD1;
+        Forward1E = RD1E;
+        Forward2E = RD2E;
+        if (RegWriteW && rdW != 0) begin
+            if (rdW == rs1E) Forward1E = ResultW;
+            if (rdW == rs2E) Forward2E = ResultW;
+        end
+        if (RegWriteM && !MemtoRegM && rdM != 0) begin
+            if (rdM == rs1E) Forward1E = ALUResultM;
+            if (rdM == rs2E) Forward2E = ALUResultM;
+        end
+        case (ALUSrcAE)
+            2'b01: Src_A_E = 32'b0;
+            2'b11: Src_A_E = PCE;
+            default: Src_A_E = Forward1E;
         endcase
-        case (ALUSrcB)
-            2'b00: Src_B = RD2;
-            2'b01: Src_B = 32'd4;
-            default: Src_B = ExtImm;
+        case (ALUSrcBE)
+            2'b00: Src_B_E = Forward2E;
+            2'b01: Src_B_E = 32'd4;
+            default: Src_B_E = ExtImmE;
         endcase
     end
 
+    assign WriteDataE = Forward2E;
+    assign PC_OffsetE = PCE + ExtImmE;
+    assign MCycleStartE = IsMCycleE && !MCycleIssuedE && !RESET;
+    assign MCycleResultE = MCycleRemHighE ? MCycleResult2E : MCycleResult1E;
+    assign ResultE = IsMCycleE ? MCycleResultE : ALUResultE;
     always @(*) begin
-        case (PCSrc)
-            2'b01: PC_IN = PC_Offset;
-            2'b10: PC_IN = (RD1 + ExtImm) & 32'hffff_fffe;
-            default: PC_IN = PC + 32'd4;
+        case (PCSrcE)
+            2'b01: PC_IN_F = PC_OffsetE;
+            2'b10: PC_IN_F = (Forward1E + ExtImmE) & 32'hffff_fffe;
+            default: PC_IN_F = PCPlus4F;
         endcase
     end
-	
-    // Instantiate RegFile
-    RegFile RegFile1( 
+
+    // M uses little-endian byte lanes; halfword/word accesses must be aligned.
+    assign ALUResult = ALUResultM;
+    assign ReadData_inM = ReadData_in;
+    assign ReadDataShiftedM = ReadData_inM >> {ALUResultM[1:0], 3'b000};
+    assign WriteData_outM = WriteDataM << {ALUResultM[1:0], 3'b000};
+    assign WriteData_out = WriteData_outM;
+    assign MemReadM = MemtoRegM && !RESET;
+    assign MemRead = MemReadM;
+    assign MemWrite_outM = WriteMaskM & {4{MemWriteM && !RESET}};
+    assign MemWrite_out = MemWrite_outM;
+    always @(*) begin
+        case (SizeSelM)
+            3'b000: ReadDataM = {{24{ReadDataShiftedM[7]}}, ReadDataShiftedM[7:0]};   // lb
+            3'b001: ReadDataM = {{16{ReadDataShiftedM[15]}}, ReadDataShiftedM[15:0]}; // lh
+            3'b100: ReadDataM = {24'b0, ReadDataShiftedM[7:0]};                     // lbu
+            3'b101: ReadDataM = {16'b0, ReadDataShiftedM[15:0]};                    // lhu
+            default: ReadDataM = ReadData_inM;                                    // lw
+        endcase
+        case (SizeSelM)
+            3'b000: WriteMaskM = 4'b0001 << ALUResultM[1:0]; // sb
+            3'b001: WriteMaskM = 4'b0011 << ALUResultM[1:0]; // sh
+            default: WriteMaskM = 4'b1111;                 // sw
+        endcase
+    end
+
+    assign ResultW = MemtoRegW ? ReadDataW : ALUResultW;
+    assign WE_W = RegWriteW && !RESET;
+
+    // F/D: hold on a dependency; discard both younger instructions on a redirect.
+    always @(posedge CLK) begin
+        if (RESET || FlushD) begin
+            InstrD <= 32'h00000013; // nop
+            PCD <= 32'b0;
+        end else if (!StallD) begin
+            InstrD <= InstrF;
+            PCD <= PCF;
+        end
+    end
+
+    // D/E: a load-use hazard inserts one bubble. MCycle holds E until done.
+    always @(posedge CLK) begin
+        if (RESET || FlushE) begin
+            {RegWriteE, MemWriteE, MemtoRegE, IsMCycleE, MCycleRemHighE} <= 5'b0;
+            {PCSE, ALUSrcAE, ALUSrcBE, MCycleOpE, ALUControlE, Funct3E} <= 15'b0;
+            {rs1E, rs2E, rdE} <= 15'b0;
+            {PCE, RD1E, RD2E, ExtImmE} <= 128'b0;
+            MCycleIssuedE <= 1'b0;
+        end else if (!StallE) begin
+            {RegWriteE, MemWriteE, MemtoRegE} <= {RegWriteD, MemWriteD, MemtoRegD};
+            {IsMCycleE, MCycleRemHighE, MCycleOpE} <= {IsMCycleD, MCycleRemHighD, MCycleOpD};
+            {PCSE, ALUSrcAE, ALUSrcBE, ALUControlE, Funct3E} <=
+                {PCSD, ALUSrcAD, ALUSrcBD, ALUControlD, Funct3D};
+            {rs1E, rs2E, rdE} <= {rs1D, rs2D, rdD};
+            {PCE, RD1E, RD2E, ExtImmE} <= {PCD, RD1BypassD, RD2BypassD, ExtImmD};
+            MCycleIssuedE <= 1'b0;
+        end else begin
+            // Preserve forwarded operands while older M/W instructions drain.
+            RD1E <= Forward1E;
+            RD2E <= Forward2E;
+            if (MCycleStartE) MCycleIssuedE <= 1'b1;
+        end
+    end
+
+    // E/M: drain older instructions once while a multicycle instruction waits in E.
+    always @(posedge CLK) begin
+        if (RESET || StallE) begin
+            {RegWriteM, MemWriteM, MemtoRegM} <= 3'b0;
+            {ALUResultM, WriteDataM, rdM, SizeSelM} <= 72'b0;
+        end else begin
+            {RegWriteM, MemWriteM, MemtoRegM} <= {RegWriteE, MemWriteE, MemtoRegE};
+            {ALUResultM, WriteDataM, rdM, SizeSelM} <= {ResultE, WriteDataE, rdE, Funct3E};
+        end
+    end
+
+    // M/W: only W writes the register file.
+    always @(posedge CLK) begin
+        if (RESET) begin
+            {RegWriteW, MemtoRegW} <= 2'b0;
+            {ALUResultW, ReadDataW, rdW} <= 69'b0;
+        end else begin
+            {RegWriteW, MemtoRegW} <= {RegWriteM, MemtoRegM};
+            {ALUResultW, ReadDataW, rdW} <= {ALUResultM, ReadDataM, rdM};
+        end
+    end
+
+    RegFile RegFile1(
                     CLK,
-                    WE,
-                    rs1,
-                    rs2,
-                    rd,
-                    WD,
-                    RD1,
-                    RD2     
+                    WE_W,
+                    rs1D,
+                    rs2D,
+                    rdW,
+                    ResultW,
+                    RD1D,
+                    RD2D
                 );
-                
-     // Instantiate Extend Module
+
     Extend Extend1(
-                    ImmSrc,
-                    InstrImm,
-                    ExtImm
+                    ImmSrcD,
+                    InstrImmD,
+                    ExtImmD
                 );
-                
-    // Instantiate Decoder
+
     Decoder Decoder1(
-                    Opcode,
-                    Funct3,
-                    Funct7,
-                    PCS,
-                    RegWrite,
-                    MemWrite,
-                    MemtoReg,
-                    ALUSrcA,
-                    ALUSrcB,
-                    ImmSrc,
-                    ALUControl,
-                    IsMCycle,
-                    MCycleOp,
-                    MCycleRemHigh
+                    OpcodeD,
+                    Funct3D,
+                    Funct7D,
+                    PCSD,
+                    RegWriteD,
+                    MemWriteD,
+                    MemtoRegD,
+                    ALUSrcAD,
+                    ALUSrcBD,
+                    ImmSrcD,
+                    ALUControlD,
+                    IsMCycleD,
+                    MCycleOpD,
+                    MCycleRemHighD
                 );
-                
-    // Instantiate PC_Logic
-	PC_Logic PC_Logic1(
-                    PCS,
-                    Funct3,
-                    ALUFlags,
-                    PCSrc
-		);
-                
-    // Instantiate ALU        
+
+    PC_Logic PC_Logic1(
+                    PCSE,
+                    Funct3E,
+                    ALUFlagsE,
+                    PCSrcE
+                );
+
     ALU ALU1(
-                    Src_A,
-                    Src_B,
-                    ALUControl,
-                    ALUResult,
-                    ALUFlags
-                );                
-    
-    // Instantiate ProgramCounter    
+                    Src_A_E,
+                    Src_B_E,
+                    ALUControlE,
+                    ALUResultE,
+                    ALUFlagsE
+                );
+
     ProgramCounter #(.PC_INIT(PC_INIT)) ProgramCounter1(
                     CLK,
                     RESET,
-                    WE_PC,    
-                    PC_IN,
-                    PC  
-                );               
-    
-    // Instantiate MCycle
-    MCycle #(.width(32)) MCycle1 (
+                    WE_PC_F,
+                    PC_IN_F,
+                    PCF
+                );
+
+    MCycle #(.width(32)) MCycle1(
                     CLK,
                     RESET,
-                    MCycleStart,
-                    MCycleOp,
-                    RD1,
-                    RD2,
-                    MCycleResult1,
-                    MCycleResult2,
-                    MCycleBusy
-                );          
-              
-    // handle MCycle  
-    assign MCycleStart = IsMCycle && !MCycleIssued;
-
-    always @(posedge CLK) begin
-        if (RESET) begin
-            MCycleIssued <= 1'b0;
-        end
-        else if (MCycleStart) begin
-            MCycleIssued <= 1'b1;
-        end
-        else if (IsMCycle && !MCycleBusy) begin
-            // The operation has completed and the PC can advance
-            MCycleIssued <= 1'b0;
-        end
-    end
+                    MCycleStartE,
+                    MCycleOpE,
+                    Forward1E,
+                    Forward2E,
+                    MCycleResult1E,
+                    MCycleResult2E,
+                    MCycleBusyE
+                );
 endmodule
