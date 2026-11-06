@@ -46,18 +46,19 @@ module RV #(
     input [31:0] Instr,
     input [31:0] ReadData_in,       // Name mangled to support lb/lbu/lh/lhu
     output MemRead,
-    output [3:0] MemWrite_out,		// Column-wise write enable to support sb/sw. Each column is a byte.
+    output reg [3:0] MemWrite_out,	// Column-wise write enable for sb/sh/sw. Each column is a byte.
     output [31:0] PC,
     output [31:0] ALUResult,
-    output [31:0] WriteData_out		// Name mangled to support sb/sw
+    output reg [31:0] WriteData_out	// Byte-lane-aligned data for sb/sh/sw
 );
     
 
     // RV Signals
     wire [31:0] Instr_F;
     reg [31:0] ALUResult_M = 0;
-    wire [2:0] SizeSel_M;
-    wire [31:0] ReadData_M;
+    reg [2:0] SizeSel_M = 0;
+    reg [31:0] ReadData_M;
+    wire [31:0] ShiftedReadData_M;
     reg [31:0] WriteData_M = 0;
     reg MemWrite_M = 0;
 
@@ -167,17 +168,54 @@ module RV #(
     assign WE_W = RegWrite_W && !RESET;
     assign WD_W = Result_W;
     assign WE_PC_F = !Stall_E;
-    assign ReadData_M = ReadData_in;
-    assign SizeSel_M = 3'b010;
 
     // map ports to pipeline stages
     assign Instr_F = Instr;
     assign PC = PC_F;
     assign ALUResult = ALUResult_M;
-    assign WriteData_out = WriteData_M;
     assign MemRead = MemtoReg_M && !RESET;
-    assign MemWrite_out = {4{MemWrite_M && !RESET}};
     assign Result_W = MemtoReg_W ? ReadData_W : ALUResult_W;
+
+    // Memory returns the containing little-endian word. Select the addressed
+    // byte/halfword before extending it for writeback. Halfword and word
+    // accesses must be naturally aligned; cross-word accesses are not split.
+    assign ShiftedReadData_M = ReadData_in >> {ALUResult_M[1:0], 3'b000};
+    always @(*) begin
+        case (SizeSel_M)
+            3'b000: ReadData_M = {{24{ShiftedReadData_M[7]}}, ShiftedReadData_M[7:0]};   // lb
+            3'b001: ReadData_M = {{16{ShiftedReadData_M[15]}}, ShiftedReadData_M[15:0]}; // lh
+            3'b010: ReadData_M = ReadData_in;                                         // lw
+            3'b100: ReadData_M = {24'b0, ShiftedReadData_M[7:0]};                      // lbu
+            3'b101: ReadData_M = {16'b0, ShiftedReadData_M[15:0]};                     // lhu
+            default: ReadData_M = 32'b0;
+        endcase
+    end
+
+    // Shift the low byte/halfword of rs2 into the enabled memory lanes.
+    always @(*) begin
+        MemWrite_out = 4'b0000;
+        WriteData_out = 32'b0;
+        if (MemWrite_M && !RESET) begin
+            case (SizeSel_M)
+                3'b000: begin // sb
+                    MemWrite_out = 4'b0001 << ALUResult_M[1:0];
+                    WriteData_out = {24'b0, WriteData_M[7:0]} << {ALUResult_M[1:0], 3'b000};
+                end
+                3'b001: begin // sh
+                    MemWrite_out = 4'b0011 << ALUResult_M[1:0];
+                    WriteData_out = {16'b0, WriteData_M[15:0]} << {ALUResult_M[1:0], 3'b000};
+                end
+                3'b010: begin // sw
+                    MemWrite_out = 4'b1111;
+                    WriteData_out = WriteData_M;
+                end
+                default: begin
+                    MemWrite_out = 4'b0000;
+                    WriteData_out = 32'b0;
+                end
+            endcase
+        end
+    end
 
     always @(*) begin
         case (ALUSrcA_E)
@@ -352,6 +390,7 @@ module RV #(
         // Bubble M while E waits; older instructions can drain through W.
         if (RESET || Stall_E) begin
             ALUResult_M <= 0;
+            SizeSel_M   <= 0;
             WriteData_M <= 0;
             rd_M        <= 0;
             RegWrite_M  <= 0;
@@ -360,6 +399,7 @@ module RV #(
         end
         else begin
             ALUResult_M <= ExecResult_E;
+            SizeSel_M   <= Funct3_E;
             WriteData_M <= RD2_E;
             rd_M        <= rd_E;
             RegWrite_M  <= RegWrite_E;
