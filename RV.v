@@ -119,7 +119,17 @@ module RV #(
     wire [31:0] PC_Base_F;
     wire [31:0] Result_W;
     wire [31:0] ExecResult_E;
+    // Stall_E is the existing multiply/divide hold; kept separate from
+    // the slide hazard unit's one-cycle load-use stall.
     wire Stall_E;
+    reg [4:0] rs1_E = 0, rs2_E = 0, rs2_M = 0;
+    wire Stall_F, Stall_D, Flush_D, Flush_E;
+    wire Forward1_D, Forward2_D, Forward_M;
+    wire [1:0] ForwardA_E, ForwardB_E;
+    wire [31:0] RD1Bypass_D, RD2Bypass_D;
+    reg [31:0] ForwardRD1_E, ForwardRD2_E;
+    wire [31:0] StoreData_M;
+    wire Redirect_E;
 
     // M extension signals
     wire IsMCycle_D;
@@ -167,7 +177,43 @@ module RV #(
     assign InstrImm_D = Instr_D[31:7];
     assign WE_W = RegWrite_W && !RESET;
     assign WD_W = Result_W;
-    assign WE_PC_F = !Stall_E;
+    assign Redirect_E = (PCSrc_E != 2'b00) && !Stall_E && !RESET;
+    assign WE_PC_F = !Stall_E && (!Stall_F || Redirect_E);
+
+    // W->D forwarding (slide 35): keep same-edge RF writes and D/E capture.
+    assign RD1Bypass_D = Forward1_D ? Result_W : RD1_D;
+    assign RD2Bypass_D = Forward2_D ? Result_W : RD2_D;
+
+    // Forward before the ALU source muxes so branches, stores, JALR and
+    // multiply/divide use the same corrected register operands.
+    always @(*) begin
+        case (ForwardA_E)
+            2'b10: ForwardRD1_E = ALUResult_M;
+            2'b01: ForwardRD1_E = Result_W;
+            default: ForwardRD1_E = RD1_E;
+        endcase
+        case (ForwardB_E)
+            2'b10: ForwardRD2_E = ALUResult_M;
+            2'b01: ForwardRD2_E = Result_W;
+            default: ForwardRD2_E = RD2_E;
+        endcase
+    end
+
+    // W->M store-data forwarding (slide 25), before byte-lane alignment.
+    assign StoreData_M = Forward_M ? Result_W : WriteData_M;
+
+    HazardUnit HazardUnit1 (
+        .rs1_D(rs1_D), .rs2_D(rs2_D),
+        .rs1_E(rs1_E), .rs2_E(rs2_E), .rd_E(rd_E),
+        .rs2_M(rs2_M), .rd_M(rd_M), .rd_W(rd_W),
+        .MemtoReg_E(MemtoReg_E), .PCSrc_E(PCSrc_E),
+        .RegWrite_M(RegWrite_M), .MemWrite_M(MemWrite_M),
+        .RegWrite_W(RegWrite_W), .MemtoReg_W(MemtoReg_W),
+        .Stall_F(Stall_F), .Stall_D(Stall_D), .Flush_D(Flush_D),
+        .Forward1_D(Forward1_D), .Forward2_D(Forward2_D),
+        .Flush_E(Flush_E), .ForwardA_E(ForwardA_E),
+        .ForwardB_E(ForwardB_E), .Forward_M(Forward_M)
+    );
 
     // map ports to pipeline stages
     assign Instr_F = Instr;
@@ -199,15 +245,15 @@ module RV #(
             case (SizeSel_M)
                 3'b000: begin // sb
                     MemWrite_out = 4'b0001 << ALUResult_M[1:0];
-                    WriteData_out = {24'b0, WriteData_M[7:0]} << {ALUResult_M[1:0], 3'b000};
+                    WriteData_out = {24'b0, StoreData_M[7:0]} << {ALUResult_M[1:0], 3'b000};
                 end
                 3'b001: begin // sh
                     MemWrite_out = 4'b0011 << ALUResult_M[1:0];
-                    WriteData_out = {16'b0, WriteData_M[15:0]} << {ALUResult_M[1:0], 3'b000};
+                    WriteData_out = {16'b0, StoreData_M[15:0]} << {ALUResult_M[1:0], 3'b000};
                 end
                 3'b010: begin // sw
                     MemWrite_out = 4'b1111;
-                    WriteData_out = WriteData_M;
+                    WriteData_out = StoreData_M;
                 end
                 default: begin
                     MemWrite_out = 4'b0000;
@@ -221,10 +267,10 @@ module RV #(
         case (ALUSrcA_E)
             2'b01: Src_A_E = 32'b0;
             2'b11: Src_A_E = PC_E;
-            default: Src_A_E = RD1_E;
+            default: Src_A_E = ForwardRD1_E;
         endcase
         case (ALUSrcB_E)
-            2'b00: Src_B_E = RD2_E;
+            2'b00: Src_B_E = ForwardRD2_E;
             2'b01: Src_B_E = 32'd4;
             default: Src_B_E = ExtImm_E;
         endcase
@@ -235,7 +281,7 @@ module RV #(
     always @(*) begin
         case (PCSrc_E)
             2'b01: PC_IN_F = PC_Base_F + ExtImm_E;
-            2'b10: PC_IN_F = (RD1_E + ExtImm_E) & 32'hffff_fffe;
+            2'b10: PC_IN_F = (ForwardRD1_E + ExtImm_E) & 32'hffff_fffe;
             default: PC_IN_F = PC_Base_F + 32'd4;
         endcase
     end
@@ -309,8 +355,8 @@ module RV #(
                     RESET,
                     MCycleStart_E,
                     MCycleOp_E,
-                    RD1_E,
-                    RD2_E,
+                    ForwardRD1_E,
+                    ForwardRD2_E,
                     MCycleResult1_E,
                     MCycleResult2_E,
                     MCycleBusy_E
@@ -335,11 +381,11 @@ module RV #(
     
     // F to D
     always @(posedge CLK) begin
-        if (RESET) begin
+        if (RESET || (Flush_D && !Stall_E)) begin
             PC_D    <= 0;
-            Instr_D <= 0;
+            Instr_D <= 32'h00000013; // canonical ADDI x0,x0,0 NOP
         end
-        else if (!Stall_E) begin
+        else if (!Stall_E && !Stall_D) begin
             PC_D    <= PC_F;
             Instr_D <= Instr_F;
         end
@@ -347,10 +393,12 @@ module RV #(
 
     // D to E
     always @(posedge CLK) begin
-        if (RESET) begin
+        if (RESET || (Flush_E && !Stall_E)) begin
             PC_E            <= 0;
             RD1_E           <= 0;
             RD2_E           <= 0;
+            rs1_E           <= 0;
+            rs2_E           <= 0;
             ExtImm_E        <= 0;
             rd_E            <= 0;
             Funct3_E        <= 0;
@@ -367,8 +415,10 @@ module RV #(
         end
         else if (!Stall_E) begin
             PC_E            <= PC_D;
-            RD1_E           <= RD1_D;
-            RD2_E           <= RD2_D;
+            RD1_E           <= RD1Bypass_D;
+            RD2_E           <= RD2Bypass_D;
+            rs1_E           <= rs1_D;
+            rs2_E           <= rs2_D;
             ExtImm_E        <= ExtImm_D;
             rd_E            <= rd_D;
             Funct3_E        <= Funct3_D;
@@ -383,6 +433,12 @@ module RV #(
             MCycleOp_E      <= MCycleOp_D;
             MCycleRemHigh_E <= MCycleRemHigh_D;
         end
+        else begin
+            // F/D/E are held for MCycle, but older M/W stages drain. Retain
+            // corrected operands before a forwarding producer leaves W.
+            RD1_E <= ForwardRD1_E;
+            RD2_E <= ForwardRD2_E;
+        end
     end
 
     // E to M
@@ -392,6 +448,7 @@ module RV #(
             ALUResult_M <= 0;
             SizeSel_M   <= 0;
             WriteData_M <= 0;
+            rs2_M       <= 0;
             rd_M        <= 0;
             RegWrite_M  <= 0;
             MemWrite_M  <= 0;
@@ -400,7 +457,8 @@ module RV #(
         else begin
             ALUResult_M <= ExecResult_E;
             SizeSel_M   <= Funct3_E;
-            WriteData_M <= RD2_E;
+            WriteData_M <= ForwardRD2_E;
+            rs2_M       <= rs2_E;
             rd_M        <= rd_E;
             RegWrite_M  <= RegWrite_E;
             MemWrite_M  <= MemWrite_E;
