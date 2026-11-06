@@ -116,10 +116,18 @@ module RV #(
     wire [31:0] PC_F;
 
     // Other internal signals.
-    wire [31:0] PC_Base_F;
     wire [31:0] Result_W;
     wire [31:0] ExecResult_E;
     wire Stall_E;
+
+    // Conditional branches are predicted in F and resolved in E.
+    wire BHTTaken_F;
+    wire PredictTaken_F;
+    wire [31:0] BranchImm_F;
+    reg PredictTaken_D = 0;
+    reg PredictTaken_E = 0;
+    wire BranchTaken_E;
+    wire Redirect_E;
 
     // M extension signals
     wire IsMCycle_D;
@@ -230,15 +238,35 @@ module RV #(
         endcase
     end
 
-    // PCSrc is a 2-bit selector: 00 sequential, 01 branch/JAL, 10 JALR.
-    assign PC_Base_F = (PCSrc_E != 2'b00) ? PC_E : PC_F;
+    assign BranchImm_F = {{19{Instr_F[31]}}, Instr_F[31], Instr_F[7],
+                          Instr_F[30:25], Instr_F[11:8], 1'b0};
+    assign PredictTaken_F = (Instr_F[6:0] == 7'b1100011) && BHTTaken_F;
+    assign BranchTaken_E = (PCSrc_E == 2'b01);
+    // JAL/JALR remain resolved in E. Only incorrect branch predictions flush.
+    assign Redirect_E = !Stall_E && (PCS_E[1] ||
+                        ((PCS_E == 2'b01) && (PredictTaken_E != BranchTaken_E)));
+
     always @(*) begin
-        case (PCSrc_E)
-            2'b01: PC_IN_F = PC_Base_F + ExtImm_E;
-            2'b10: PC_IN_F = (RD1_E + ExtImm_E) & 32'hffff_fffe;
-            default: PC_IN_F = PC_Base_F + 32'd4;
-        endcase
+        if (Redirect_E) begin
+            case (PCSrc_E)
+                2'b01: PC_IN_F = PC_E + ExtImm_E;
+                2'b10: PC_IN_F = (RD1_E + ExtImm_E) & 32'hffff_fffe;
+                default: PC_IN_F = PC_E + 32'd4; // Predicted taken, actually not taken.
+            endcase
+        end
+        else
+            PC_IN_F = PredictTaken_F ? PC_F + BranchImm_F : PC_F + 32'd4;
     end
+
+    BranchPredictor BranchPredictor1(
+                    CLK, 
+                    RESET, 
+                    PC_F, 
+                    BHTTaken_F,
+                    ((PCS_E == 2'b01) && !Stall_E),
+                    PC_E, 
+                    BranchTaken_E
+                );
 
     // Instantiate RegFile
     RegFile RegFile1(
@@ -335,20 +363,23 @@ module RV #(
     
     // F to D
     always @(posedge CLK) begin
-        if (RESET) begin
+        if (RESET || Redirect_E) begin
             PC_D    <= 0;
             Instr_D <= 0;
+            PredictTaken_D <= 0;
         end
         else if (!Stall_E) begin
             PC_D    <= PC_F;
             Instr_D <= Instr_F;
+            PredictTaken_D <= PredictTaken_F;
         end
     end
 
     // D to E
     always @(posedge CLK) begin
-        if (RESET) begin
+        if (RESET || Redirect_E) begin
             PC_E            <= 0;
+            PredictTaken_E  <= 0;
             RD1_E           <= 0;
             RD2_E           <= 0;
             ExtImm_E        <= 0;
@@ -367,6 +398,7 @@ module RV #(
         end
         else if (!Stall_E) begin
             PC_E            <= PC_D;
+            PredictTaken_E  <= PredictTaken_D;
             RD1_E           <= RD1_D;
             RD2_E           <= RD2_D;
             ExtImm_E        <= ExtImm_D;
