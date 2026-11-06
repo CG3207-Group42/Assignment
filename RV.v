@@ -49,7 +49,8 @@ module RV #(
     output reg [3:0] MemWrite_out,	// Column-wise write enable for sb/sh/sw. Each column is a byte.
     output [31:0] PC,
     output [31:0] ALUResult,
-    output reg [31:0] WriteData_out	// Byte-lane-aligned data for sb/sh/sw
+    output reg [31:0] WriteData_out,	// Byte-lane-aligned data for sb/sh/sw
+    input BPEnable                // Synchronous runtime enable; 0 uses sequential fetch.
 );
     
 
@@ -240,8 +241,9 @@ module RV #(
 
     assign BranchImm_F = {{19{Instr_F[31]}}, Instr_F[31], Instr_F[7],
                           Instr_F[30:25], Instr_F[11:8], 1'b0};
-    assign PredictTaken_F = (Instr_F[6:0] == 7'b1100011) && BHTTaken_F;
+    assign PredictTaken_F = BPEnable && (Instr_F[6:0] == 7'b1100011) && BHTTaken_F;
     assign BranchTaken_E = (PCSrc_E == 2'b01);
+    // Resolve using the saved prediction even if BPEnable changes in flight.
     // JAL/JALR remain resolved in E. Only incorrect branch predictions flush.
     assign Redirect_E = !Stall_E && (PCS_E[1] ||
                         ((PCS_E == 2'b01) && (PredictTaken_E != BranchTaken_E)));
@@ -263,7 +265,7 @@ module RV #(
                     RESET, 
                     PC_F, 
                     BHTTaken_F,
-                    ((PCS_E == 2'b01) && !Stall_E),
+                    (BPEnable && (PCS_E == 2'b01) && !Stall_E),
                     PC_E, 
                     BranchTaken_E
                 );

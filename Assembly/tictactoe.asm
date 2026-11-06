@@ -1,3 +1,5 @@
+# Seven-segment display: latest AI response time in CPU cycles (hexadecimal).
+# Human input waiting and OLED rendering are outside the timed interval.
 .data 0x10010000
 board: .space 32
 
@@ -797,12 +799,7 @@ new_game:
     addi zero, zero, 0
     addi zero, zero, 0
     addi zero, zero, 0
-    addi t0, zero, 5
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    sw t0, 128(s1)           # AI opening move: centre = 5
+    sw zero, 128(s1)         # No timed AI response yet; opening move is fixed
     addi zero, zero, 0
     addi zero, zero, 0
     addi zero, zero, 0
@@ -991,6 +988,17 @@ selection_same:
     addi zero, zero, 0
     addi zero, zero, 0
     addi zero, zero, 0
+    sw zero, 128(s1)         # Clear last timing; terminal human move leaves zero
+    addi zero, zero, 0
+    addi zero, zero, 0
+    addi zero, zero, 0
+    addi zero, zero, 0
+ai_timer_start:
+    lw s6, 160(s1)           # Valid human move accepted; helpers preserve s6
+    addi zero, zero, 0
+    addi zero, zero, 0
+    addi zero, zero, 0
+    addi zero, zero, 0
     lw a0, 16(s0)
     addi zero, zero, 0
     addi zero, zero, 0
@@ -1006,11 +1014,7 @@ selection_same:
     addi zero, zero, 0
     addi zero, zero, 0
     addi zero, zero, 0
-    jal ra, render
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
+    # Draw both moves together after timing, or draw the terminal human move.
     jal ra, outcome
     addi zero, zero, 0
     addi zero, zero, 0
@@ -1082,12 +1086,18 @@ selection_same:
     addi zero, zero, 0
     addi zero, zero, 0
 show_ai_move:
-    addi t0, s5, 1           # Convert internal square 0..8 to display 1..9
+ai_timer_stop:
+    lw t0, 160(s1)          # AI reply has been chosen, validated and recorded
     addi zero, zero, 0
     addi zero, zero, 0
     addi zero, zero, 0
     addi zero, zero, 0
-    sw t0, 128(s1)           # Latest AI move at 0xFFFF0080
+    sub t0, t0, s6          # Unsigned elapsed cycles, including counter wrap
+    addi zero, zero, 0
+    addi zero, zero, 0
+    addi zero, zero, 0
+    addi zero, zero, 0
+    sw t0, 128(s1)           # Hold latest response cycles at 0xFFFF0080 (hex)
     addi zero, zero, 0
     addi zero, zero, 0
     addi zero, zero, 0
