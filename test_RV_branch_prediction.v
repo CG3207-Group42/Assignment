@@ -148,7 +148,7 @@ module test_RV_branch_prediction;
         imem[2] = 32'h0c900293; // addi x5,x0,201 (odd JALR target)
         imem[3] = 32'hfff00213; // addi x4,x0,-1
         imem[4] = 32'h00100313; // addi x6,x0,1
-        // Preserve the existing pipeline's software scheduling: no forwarding.
+        // Spaced baseline; test_RV_branch_hazards checks unpadded dependencies.
         imem[8] = 32'hfff08093; // addi x1,x1,-1
         imem[11] = 32'h026301b3; // mul x3,x6,x6; branch waits in D
         imem[12] = branch(3'b001, 1, 0, -16); // bne x1,x0,loop

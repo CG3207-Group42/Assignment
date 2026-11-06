@@ -117,9 +117,8 @@ module test_Wrapper_move_cycles;
         for (i = 0; i < 2048; i = i + 1) begin
             if (dut.IROM[i] === 32'hfe010113) begin // addi sp,sp,-32
                 render_pc = 32'h00400000 + i*4;
-                // Allow JAL's link register to write back before returning.
-                dut.IROM[i] = 32'h00000013;
-                dut.IROM[i+4] = 32'h00008067; // jalr zero,0(ra)
+                // The merged hazard forwarding supplies JAL's link immediately.
+                dut.IROM[i] = 32'h00008067; // jalr zero,0(ra)
                 render_entries = render_entries + 1;
             end
         end

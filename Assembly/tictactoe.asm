@@ -1,5 +1,7 @@
 # Seven-segment display: latest AI response time in CPU cycles (hexadecimal).
 # Human input waiting and OLED rendering are outside the timed interval.
+# Hazard forwarding/interlocks allow back-to-back instructions without NOPs.
+# SW15 enables the BHT; repeat the same moves after reset to compare cycles.
 .data 0x10010000
 board: .space 32
 
@@ -749,8 +751,7 @@ new_game:
     addi t0, zero, -1
     sw t0, 16(s0)            # selected square
     sw zero, 20(s0)          # result: 0 playing, 1 X, 2 O, 3 draw
-    addi t0, zero, 5
-    sw t0, 128(s1)           # AI opening move: centre = 5
+    sw zero, 128(s1)         # No timed response yet; opening move is fixed
     addi t0, zero, 16
     sw t0, 4(s0)             # Only centre (square 4) occupied
     sw t0, 96(s1)            # LED[8:0] mirrors occupied squares
@@ -791,10 +792,13 @@ selection_same:
     addi a0, t0, 0
     jal ra, get_cell
     bne a0, zero, poll
+    sw zero, 128(s1)         # Clear last timing; terminal human move leaves zero
+ai_timer_start:
+    lw s6, 160(s1)           # Valid human move accepted; helpers preserve s6
     lw a0, 16(s0)
     addi a1, zero, 1
     jal ra, put_cell
-    jal ra, render
+    # Draw both moves after timing, or draw the terminal human move.
     jal ra, outcome
     bne a0, zero, game_over
     lhu a0, 0(s0)
@@ -810,8 +814,10 @@ selection_same:
     addi a1, zero, 2
     jal ra, put_cell
 show_ai_move:
-    addi t0, s5, 1           # Convert internal square 0..8 to display 1..9
-    sw t0, 128(s1)           # Latest AI move at 0xFFFF0080
+ai_timer_stop:
+    lw t0, 160(s1)           # AI reply has been chosen, validated and recorded
+    sub t0, t0, s6           # Unsigned elapsed cycles, including counter wrap
+    sw t0, 128(s1)           # Hold latest response cycles at 0xFFFF0080 (hex)
 ai_move_shown:
     jal ra, outcome
     bne a0, zero, game_over

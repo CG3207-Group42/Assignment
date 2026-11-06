@@ -2,7 +2,7 @@
 
 // CG3207 Chapter 5: slides 24, 25, 29, 32 and 35.
 // This is combinational control logic: it has no clock or stored state.
-// PCSrc_E is two bits in the supplied RV, unlike the one-bit slide diagram.
+// RV resolves prediction correctness; only actual redirects flush younger work.
 module HazardUnit (
     input [4:0] rs1_D,
     input [4:0] rs2_D,
@@ -13,7 +13,7 @@ module HazardUnit (
     input [4:0] rd_M,
     input [4:0] rd_W,
     input MemtoReg_E,
-    input [1:0] PCSrc_E,
+    input Redirect_E,
     input RegWrite_M,
     input MemWrite_M,
     input RegWrite_W,
@@ -29,7 +29,6 @@ module HazardUnit (
     output Forward_M
 );
     wire lwStall;
-    wire Redirect_E;
 
     // Slide 24: prefer the youngest matching producer, M before W.
     // 00 = registered operand, 01 = Result_W, 10 = ALUResult_M.
@@ -66,7 +65,6 @@ module HazardUnit (
     assign Stall_D = lwStall;
 
     // Slide 32: kill the younger F/D and D/E instructions on a redirect.
-    assign Redirect_E = (PCSrc_E != 2'b00);
     assign Flush_D = Redirect_E;
     assign Flush_E = lwStall || Redirect_E;
 endmodule

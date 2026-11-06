@@ -131,6 +131,14 @@ module RV #(
     wire [31:0] StoreData_M;
     wire Redirect_E;
 
+    // Prediction follows its instruction through stalls, bubbles and flushes.
+    wire BHTTaken_F;
+    wire PredictTaken_F;
+    wire [31:0] BranchImm_F;
+    reg PredictTaken_D = 0;
+    reg PredictTaken_E = 0;
+    wire BranchTaken_E;
+
     // M extension signals
     wire IsMCycle_D;
     wire [1:0] MCycleOp_D;
@@ -177,7 +185,6 @@ module RV #(
     assign InstrImm_D = Instr_D[31:7];
     assign WE_W = RegWrite_W && !RESET;
     assign WD_W = Result_W;
-    assign Redirect_E = (PCSrc_E != 2'b00) && !Stall_E && !RESET;
     assign WE_PC_F = !Stall_E && (!Stall_F || Redirect_E);
 
     // W->D forwarding (slide 35): keep same-edge RF writes and D/E capture.
@@ -206,7 +213,7 @@ module RV #(
         .rs1_D(rs1_D), .rs2_D(rs2_D),
         .rs1_E(rs1_E), .rs2_E(rs2_E), .rd_E(rd_E),
         .rs2_M(rs2_M), .rd_M(rd_M), .rd_W(rd_W),
-        .MemtoReg_E(MemtoReg_E), .PCSrc_E(PCSrc_E),
+        .MemtoReg_E(MemtoReg_E), .Redirect_E(Redirect_E),
         .RegWrite_M(RegWrite_M), .MemWrite_M(MemWrite_M),
         .RegWrite_W(RegWrite_W), .MemtoReg_W(MemtoReg_W),
         .Stall_F(Stall_F), .Stall_D(Stall_D), .Flush_D(Flush_D),
@@ -282,16 +289,26 @@ module RV #(
     assign BranchTaken_E = (PCSrc_E == 2'b01);
     // Resolve using the saved prediction even if BPEnable changes in flight.
     // JAL/JALR remain resolved in E. Only incorrect branch predictions flush.
-    assign Redirect_E = !Stall_E && (PCS_E[1] ||
+    assign Redirect_E = !RESET && !Stall_E && (PCS_E[1] ||
                         ((PCS_E == 2'b01) && (PredictTaken_E != BranchTaken_E)));
 
     always @(*) begin
-        case (PCSrc_E)
-            2'b01: PC_IN_F = PC_Base_F + ExtImm_E;
-            2'b10: PC_IN_F = (ForwardRD1_E + ExtImm_E) & 32'hffff_fffe;
-            default: PC_IN_F = PC_Base_F + 32'd4;
-        endcase
+        if (Redirect_E) begin
+            case (PCSrc_E)
+                2'b01: PC_IN_F = PC_E + ExtImm_E;
+                2'b10: PC_IN_F = (ForwardRD1_E + ExtImm_E) & 32'hffff_fffe;
+                default: PC_IN_F = PC_E + 32'd4; // Predicted taken, actually not taken.
+            endcase
+        end
+        else
+            PC_IN_F = PredictTaken_F ? PC_F + BranchImm_F : PC_F + 32'd4;
     end
+
+    BranchPredictor BranchPredictor1(
+        .CLK(CLK), .RESET(RESET), .PC_F(PC_F), .PredictTaken_F(BHTTaken_F),
+        .Update_E(BPEnable && (PCS_E == 2'b01) && !Stall_E && !RESET),
+        .PC_E(PC_E), .Taken_E(BranchTaken_E)
+    );
 
     // Instantiate RegFile
     RegFile RegFile1(
@@ -391,6 +408,7 @@ module RV #(
         if (RESET || (Flush_D && !Stall_E)) begin
             PC_D    <= 0;
             Instr_D <= 32'h00000013; // canonical ADDI x0,x0,0 NOP
+            PredictTaken_D <= 0;
         end
         else if (!Stall_E && !Stall_D) begin
             PC_D    <= PC_F;
@@ -424,6 +442,7 @@ module RV #(
         end
         else if (!Stall_E) begin
             PC_E            <= PC_D;
+            PredictTaken_E  <= PredictTaken_D;
             RD1_E           <= RD1Bypass_D;
             RD2_E           <= RD2Bypass_D;
             rs1_E           <= rs1_D;
