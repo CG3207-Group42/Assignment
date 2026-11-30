@@ -12,7 +12,7 @@ George Miao
 
 ## Architecture
 The SJG-32 uses a 5-stage pipelined process with implemented hazard hardware and branch prediction.  
-All modules exist in their own separate Verilog files: `ALU`, `Decoder`, `Extend`, `PC_Logic`, `Shifter` and `MCycle`.  
+All modules exist in their own separate Verilog files: `ALU`, `Decoder`, `Extend`, `PC_Logic`, `Shifter`, `MCycle` and `Hazard`.  
 Registers are also provided in the `ProgramCounter` and `RegFile` files.  
 The primary connections occur in `RV`, which connects all modules together. `Wrapper` is only used for testing purposes.
 
