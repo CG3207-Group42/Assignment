@@ -1,3 +1,7 @@
+# Seven-segment display: latest AI response time in CPU cycles (hexadecimal).
+# Human input waiting and OLED rendering are outside the timed interval.
+# Hazard forwarding/interlocks allow back-to-back instructions without NOPs.
+# SW15 enables the BHT; repeat the same moves after reset to compare cycles.
 .data 0x10010000
 board: .space 32
 
@@ -11,9 +15,7 @@ x_sprite: .half 0x4001,0x2002,0x1004,0x0808,0x0410,0x0220,0x0140,0x0080,0x0140,0
 o_sprite: .half 0x03e0,0x0c18,0x1004,0x2002,0x2002,0x4001,0x4001,0x4001,0x4001,0x4001,0x2002,0x2002,0x1004,0x0c18,0x03e0
 .space 2
 
-# Generated table: sorted by occupied-square count, then unsigned key.
-# Each record: board low byte, board high byte, unsigned move byte.
-# Explicit .byte directives prevent assembler halfword auto-alignment.
+# Lookup table for AI
 lookup_groups:
     .half 0, 8 # 2 moves played (including centre)
     .half 8, 168 # 4 moves played (including centre)
@@ -737,656 +739,160 @@ lookup_table_end:
 .text 0x00400000
 start:
     lui s0, 0x10010
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     lui s1, 0xffff0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     lui sp, 0x10011
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     addi s2, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     addi t0, zero, 16
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     sw t0, 44(s1)            # RGB565; data write commits pixel
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
 new_game:
     sh zero, 0(s0)           # Empty outer cells; AI centre is implicit
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     addi t0, zero, 1
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     sb t0, 2(s0)            # One move already played: AI at centre
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     addi t0, zero, -1
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     sw t0, 16(s0)            # selected square
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     sw zero, 20(s0)          # result: 0 playing, 1 X, 2 O, 3 draw
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi t0, zero, 5
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    sw t0, 128(s1)           # AI opening move: centre = 5
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
+    sw zero, 128(s1)         # No timed response yet; opening move is fixed
     addi t0, zero, 16
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     sw t0, 4(s0)             # Only centre (square 4) occupied
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     sw t0, 96(s1)            # LED[8:0] mirrors occupied squares
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     jal ra, render
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
 poll:
     jal ra, readkeys
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     xori t0, s2, -1
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     and s3, a0, t0           # new presses
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     addi s2, a0, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     andi t0, s3, 1
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     bne t0, zero, new_game
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     lw t0, 100(s1)
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     andi t0, t0, 511
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     addi a1, zero, -1
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     beq t0, zero, selection_done
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     addi t1, t0, -1
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     and t1, t0, t1
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     bne t1, zero, selection_done
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     addi a1, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
 find_index:
     andi t1, t0, 1
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     bne t1, zero, selection_done
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     srli t0, t0, 1
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     addi a1, a1, 1
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     jal zero, find_index
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
 selection_done:
     lw t0, 16(s0)
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     beq t0, a1, selection_same
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     sw a1, 16(s0)
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     jal ra, render
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
 selection_same:
     lw t0, 20(s0)
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     bne t0, zero, poll
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     andi t0, s3, 2
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     beq t0, zero, poll
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     lw t0, 16(s0)
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     blt t0, zero, poll
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     addi a0, t0, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     jal ra, get_cell
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     bne a0, zero, poll
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
+    sw zero, 128(s1)         # Clear last timing; terminal human move leaves zero
+ai_timer_start:
+    lw s6, 160(s1)           # Valid human move accepted; helpers preserve s6
     lw a0, 16(s0)
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     addi a1, zero, 1
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     jal ra, put_cell
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    jal ra, render
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
+    # Draw both moves after timing, or draw the terminal human move.
     jal ra, outcome
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     bne a0, zero, game_over
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     lhu a0, 0(s0)
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     lbu a1, 2(s0)
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     jal ra, lookup_move
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     addi t0, zero, 9
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     bgeu a1, t0, lookup_error
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     addi s5, a1, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     addi a0, a1, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     jal ra, get_cell
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     bne a0, zero, lookup_error
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     addi a0, s5, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     addi a1, zero, 2
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     jal ra, put_cell
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
 show_ai_move:
-    addi t0, s5, 1           # Convert internal square 0..8 to display 1..9
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    sw t0, 128(s1)           # Latest AI move at 0xFFFF0080
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
+ai_timer_stop:
+    lw t0, 160(s1)           # AI reply has been chosen, validated and recorded
+    sub t0, t0, s6           # Unsigned elapsed cycles, including counter wrap
+    sw t0, 128(s1)           # Hold latest response cycles at 0xFFFF0080 (hex)
 ai_move_shown:
     jal ra, outcome
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     bne a0, zero, game_over
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     jal ra, render
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     jal zero, poll
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
 lookup_error:
     addi t0, zero, 4
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     sw t0, 20(s0)            # Stop accepting moves; reset remains active
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     jal zero, poll
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
 game_over:
     sw a0, 20(s0)
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     jal ra, render
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     jal zero, poll
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
 
 # Return PB[1:0] after it has stayed unchanged for 4096 CPU cycles.
 # Tune t4's value to CPU_Hz * desired debounce seconds.
 readkeys:
     lw t0, 104(s1)
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     andi t0, t0, 3
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     lw t1, 160(s1)
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     lui t4, 1
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
 keys_wait:
     lw t2, 104(s1)
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     andi t2, t2, 3
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     bne t0, t2, keys_changed
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     lw t3, 160(s1)
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     sub t3, t3, t1
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     bltu t3, t4, keys_wait
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     addi a0, t0, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     jalr zero, 0(ra)
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
 keys_changed:
     addi t0, t2, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     lw t1, 160(s1)
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     jal zero, keys_wait
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
 
 # Decode square a0 (0..8) from the 16-bit board. Return a0=0/1/2.
 # Clobbers t4,t5 only. Centre (square 4) always returns AI (2).
 get_cell:
     addi t4, zero, 4
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     beq a0, t4, cell_centre
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     bltu a0, t4, cell_shift
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     addi a0, a0, -1
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
 cell_shift:
     slli t4, a0, 1
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     lhu t5, 0(s0)
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     srl a0, t5, t4
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     andi a0, a0, 3
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     jalr zero, 0(ra)
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
 cell_centre:
     addi a0, zero, 2
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     jalr zero, 0(ra)
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
 
 # Place a1=1/2 in empty non-centre square a0. Caller checks legality.
 # Only sets bits; never clears/overwrites an occupied square.
 put_cell:
     addi t3, zero, 1
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     sll t3, t3, a0           # LED bit uses original square index 0..8
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     addi t0, zero, 4
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     bltu a0, t0, put_shift
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     addi a0, a0, -1
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
 put_shift:
     slli t0, a0, 1
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     slli t1, a1, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     sll t1, t1, t0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     lhu t2, 0(s0)
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     or t2, t2, t1
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     sh t2, 0(s0)
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     lbu t0, 2(s0)
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     addi t0, t0, 1
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     sb t0, 2(s0)
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     lw t0, 4(s0)
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     or t0, t0, t3
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     sw t0, 4(s0)             # Keep all previous occupied-square LEDs on
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     sw t0, 96(s1)            # Write occupancy mask to 0xFFFF0060
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     jalr zero, 0(ra)
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
 
 # a0=16-bit board, a1=total moves already played (2,4,6,8).
 # Return a1=move 0..8, or 255 when absent. No recursion or stack frame.
@@ -1395,806 +901,186 @@ put_shift:
 # Odd entries have unaligned board fields: assemble keys from two LBU loads.
 lookup_move:
     addi t0, a1, -2
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     addi t1, zero, 7
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     bgeu t0, t1, lookup_missing
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     andi t1, t0, 1
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     bne t1, zero, lookup_missing
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     slli t0, t0, 1           # group index * 4
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     addi t1, s0, 128
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     add t0, t0, t1
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     lhu t1, 0(t0)            # first entry index for this move count
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     lhu t2, 2(t0)            # number of entries in group
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     slli t3, t1, 1
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     add t1, t1, t3          # first entry index * 3 bytes
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     addi t0, s0, 144
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     add t0, t0, t1
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
 lookup_loop:
     beq t2, zero, lookup_missing
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     lbu t1, 0(t0)            # board low byte; safe at every address
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     lbu t3, 1(t0)            # board high byte
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     slli t3, t3, 8
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     or t1, t1, t3           # reconstruct unsigned 16-bit key
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     beq t1, a0, lookup_found
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     addi t0, t0, 3           # next packed record; no padding byte
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     addi t2, t2, -1
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     jal zero, lookup_loop
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
 lookup_found:
     lbu a1, 2(t0)            # unsigned one-byte move
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     jalr zero, 0(ra)
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
 lookup_missing:
     addi a1, zero, 255
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     jalr zero, 0(ra)
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
 
 # Return 0 playing, 1 X win, 2 O win, 3 draw.
 outcome:
     addi sp, sp, -16
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     sw ra, 12(sp)
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     addi t0, s0, 32
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     addi t1, s0, 56
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
 check_line:
     lbu a0, 0(t0)
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     jal ra, get_cell
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     addi t3, a0, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     beq a0, zero, next_line
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     lbu a0, 1(t0)
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     jal ra, get_cell
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     bne a0, t3, next_line
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     lbu a0, 2(t0)
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     jal ra, get_cell
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     beq a0, t3, outcome_return
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
 next_line:
     addi t0, t0, 3
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     bltu t0, t1, check_line
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     lbu t0, 2(s0)
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     addi t1, zero, 9
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     beq t0, t1, drawn
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     addi a0, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     jal zero, outcome_return
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
 drawn:
     addi a0, zero, 3
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
 outcome_return:
     lw ra, 12(sp)
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     addi sp, sp, 16
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     jalr zero, 0(ra)
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
 
 # Full 96x64 redraw. Nine 32x21 tiles, white grid, green selection.
 # X blue, O pink; result changes grid to cyan (X), magenta (O), yellow(draw).
 # Sprite rows are loaded with LHU; RGB565 pixels are sent with SH.
 render:
     addi sp, sp, -32
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     sw ra, 28(sp)
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     sw s2, 24(sp)
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     sw s3, 20(sp)
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     sw s4, 16(sp)
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     sw s5, 12(sp)
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     sw s6, 8(sp)
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     sw s7, 4(sp)
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     sw s8, 0(sp)
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     addi s2, zero, 0          # tile index
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     addi s3, zero, 0          # tile origin x
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     addi s4, zero, 0          # tile origin y
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
 render_tile:
     addi a0, s2, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     jal ra, get_cell
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     addi s5, a0, 0           # tile owner
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     addi s6, zero, 0          # y within tile
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
 render_row:
     addi s8, zero, 0          # glyph row mask
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     addi t0, s6, -3
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     addi t1, zero, 15
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     bgeu t0, t1, glyph_ready
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     beq s5, zero, glyph_ready
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     slli t0, t0, 1
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     addi t1, s0, 64
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     addi t2, zero, 1
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     beq s5, t2, glyph_address
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     addi t1, s0, 96
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
 glyph_address:
     add t0, t0, t1
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     lhu s8, 0(t0)
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
 glyph_ready:
     addi s7, zero, 0          # x within tile
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
 render_pixel:
     addi a2, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     lw t0, 16(s0)
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     bne t0, s2, pixel_background
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     beq s5, zero, selected_bg
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     jal zero, pixel_background
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
 selected_bg:
     addi a2, zero, 288        # dim green RGB565
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
 pixel_background:
     addi t0, s7, -8
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     addi t1, zero, 15
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     bgeu t0, t1, pixel_grid
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     srl t0, s8, t0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     andi t0, t0, 1
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     beq t0, zero, pixel_grid
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     addi a2, zero, 31         # blue X
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     addi t0, zero, 1
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     beq s5, t0, pixel_grid
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     lui a2, 0x10
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     addi a2, a2, -2017       # F81F magenta O
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
 pixel_grid:
     addi t0, zero, 31
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     beq s7, t0, grid_colour
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     addi t0, zero, 20
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     bne s6, t0, pixel_write
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
 grid_colour:
     lui a2, 0x10
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     addi a2, a2, -1          # FFFF white
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     lw t0, 20(s0)
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     beq t0, zero, pixel_write
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     addi t1, zero, 1
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     bne t0, t1, grid_ai
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     lui a2, 1
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     addi a2, a2, -1          # 0FFF cyan-ish: human win
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     jal zero, pixel_write
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
 grid_ai:
     addi t1, zero, 2
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     bne t0, t1, grid_draw
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     lui a2, 0x10
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     addi a2, a2, -2017
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     jal zero, pixel_write
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
 grid_draw:
     lui a2, 0x10
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     addi a2, a2, -32         # FFE0 yellow
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
 pixel_write:
     add t0, s3, s7
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     sw t0, 32(s1)
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     add t0, s4, s6
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     sw t0, 36(s1)
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     sh a2, 40(s1)
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     addi s7, s7, 1
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     addi t0, zero, 32
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     blt s7, t0, render_pixel
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     addi s6, s6, 1
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     addi t0, zero, 21
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     blt s6, t0, render_row
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     addi s2, s2, 1
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     addi s3, s3, 32
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     addi t0, zero, 96
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     blt s3, t0, tile_next
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     addi s3, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     addi s4, s4, 21
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
 tile_next:
     addi t0, zero, 9
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     blt s2, t0, render_tile
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     addi t0, zero, 63         # bottom screen row not covered by tiles
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     sw t0, 36(s1)
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     addi t1, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
 bottom_row:
     sw t1, 32(s1)
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     sh zero, 40(s1)
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     addi t1, t1, 1
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     addi t0, zero, 96
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     blt t1, t0, bottom_row
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     lw s8, 0(sp)
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     lw s7, 4(sp)
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     lw s6, 8(sp)
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     lw s5, 12(sp)
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     lw s4, 16(sp)
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     lw s3, 20(sp)
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     lw s2, 24(sp)
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     lw ra, 28(sp)
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     addi sp, sp, 32
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
     jalr zero, 0(ra)
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0
-    addi zero, zero, 0

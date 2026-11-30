@@ -63,9 +63,9 @@ module test_MCycle;
             #1 ;
             Start = 1'b0 ;
 
-            // The accepting edge performs iteration one. Every operation
-            // takes width clocks. Bound the wait to detect a stalled unit.
-            expected_cycles = 4 ;
+            // Four-bit unit: accept + prepare + iterations + finish.
+            // Division registers subtract and commit in separate clocks.
+            expected_cycles = op[1] ? (2*4 + 3) : (4 + 3) ;
             cycles = 1 ;
             while ((Busy === 1'b1) && (cycles <= expected_cycles)) begin
                 @(posedge CLK) ;

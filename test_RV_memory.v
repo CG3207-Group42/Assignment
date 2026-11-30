@@ -36,7 +36,8 @@ module test_RV_memory;
     reg [7:0] saved_byte;
 
     RV #(.PC_INIT(0)) dut (
-        .CLK(CLK), .RESET(RESET), .Instr(Instr), .ReadData_in(ReadData_in),
+        .CLK(CLK), .RESET(RESET), .BPEnable(1'b1),
+        .Instr(Instr), .ReadData_in(ReadData_in),
         .MemRead(MemRead), .MemWrite_out(MemWrite_out), .PC(PC),
         .ALUResult(ALUResult), .WriteData_out(WriteData_out)
     );
@@ -53,8 +54,8 @@ module test_RV_memory;
 
     task nops;
         begin
-            // No forwarding/interlocks exist in this pipeline. Three NOPs
-            // allow a producer to write back before its consumer decodes.
+            // Keep these memory-size checks independent of forwarding timing.
+            // Unpadded dependencies are covered by test_RV_branch_hazards.
             emit(NOP); emit(NOP); emit(NOP);
         end
     endtask
